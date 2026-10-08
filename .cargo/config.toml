@@ -1,0 +1,34 @@
+# Mirrors the rustflags in lore/.cargo/config.toml. These are needed to
+# compile lore-server/lore-storage at all — `--cfg tokio_unstable` gates
+# tokio's runtime metrics API that lore-server's telemetry module uses, and
+# `--cfg uuid_unstable` gates the uuid crate's IntoBytes/FromBytes impls
+# that lore-server's replication header relies on. `.cargo/config.toml` is
+# directory-scoped, so lore's own copy has no effect when building from
+# here — this repeats the parts we actually need.
+#
+# NOTE: a per-target [target.<triple>] rustflags table fully REPLACES this
+# [build] list rather than merging with it (same caveat lore's own file
+# documents), so both cfgs are duplicated below for Windows.
+[build]
+rustflags = [
+    "--cfg", "tokio_unstable",
+    "--cfg", "uuid_unstable",
+]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "--cfg", "tokio_unstable",
+    "--cfg", "uuid_unstable",
+]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+    "--cfg", "tokio_unstable",
+    "--cfg", "uuid_unstable",
+]
+
+[target.aarch64-apple-darwin]
+rustflags = [
+    "--cfg", "tokio_unstable",
+    "--cfg", "uuid_unstable",
+]

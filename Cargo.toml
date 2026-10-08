@@ -1,0 +1,60 @@
+[package]
+name = "lore-store-pg"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "An ImmutableStore plugin for Epic's lore-server backed by S3-compatible blob storage (e.g. Cloudflare R2) and Postgres, instead of DynamoDB."
+repository = "https://github.com/dristic/lore-store-pg"
+publish = false
+
+[dependencies]
+# Path deps for local development against a sibling checkout of
+# https://github.com/EpicGames/lore. Before publishing/open-sourcing this crate,
+# switch these to git deps pinned to a rev, e.g.:
+#   lore-storage = { git = "https://github.com/EpicGames/lore", rev = "<sha>" }
+# so consumers who don't have `lore` checked out locally can still build this.
+lore-storage = { path = "../lore/lore-storage" }
+lore-server  = { path = "../lore/lore-server" }
+lore-base    = { path = "../lore/lore-base" }
+lore-aws     = { path = "../lore/lore-aws" }
+
+tokio      = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+async-trait = "0.1"
+sqlx       = { version = "0.8", features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+futures    = "0.3"
+# Pinned to match lore-aws's own pin (lore/lore-aws/Cargo.toml) so the
+# GetObjectError/HeadObjectError types we match on are the same types its
+# S3 wrapper returns, not a second, incompatible copy of the crate.
+aws-sdk-s3 = { version = "=1.121.0", default-features = false }
+
+# Not used directly — pinned only so Cargo's resolver doesn't pick a newer
+# `quinn` than lore-transport (pulled in transitively via lore-server) was
+# actually written against. Outside lore's own workspace/Cargo.lock, nothing
+# else forces this version, and a newer quinn breaks lore-transport's build
+# (TransportConfig::max_rtt / TransportErrorCode::is_crypto removed upstream).
+# Check lore/Cargo.lock's own `quinn` entry if this ever needs bumping.
+quinn = "=0.11.9"
+serde      = { version = "1", features = ["derive"] }
+toml       = "0.9"
+bytes      = "1"
+anyhow     = "1"
+tracing    = "0.1"
+hex        = "0.4"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+
+[[bin]]
+name = "loreserver-pg"
+path = "src/bin/loreserver-pg/main.rs"
+
+# lore-transport (pulled in transitively via lore-server) needs two methods
+# that quinn-proto 0.11.15 on crates.io doesn't have; lore's own workspace
+# carries a vendored fork adding them (see lore/vendor/quinn-proto/Cargo.toml)
+# and applies this same patch. Outside that workspace nothing applies it for
+# us, so lore-transport fails to compile without repeating it here.
+[patch.crates-io]
+quinn-proto = { path = "../lore/vendor/quinn-proto" }
+# Fixes a silent `**` under-exclusion bug upstream glob-match has; lore
+# patches it workspace-wide for the same reason.
+glob-match = { path = "../lore/vendor/glob-match" }
