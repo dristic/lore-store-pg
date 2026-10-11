@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Drop-in replacement for upstream's `loreserver` binary that additionally
-//! registers the `pg-r2` immutable store plugin. `server_main` still
+//! registers the `pg_r2` immutable store plugin. `server_main` still
 //! registers every built-in plugin (`aws`, `hashicorp`) on top of whatever
 //! is passed in here, so this only adds to the stock binary's plugin set —
 //! it never has to touch the `lore` repo itself.
 //!
-//! Select it with `[immutable_store] mode = "pg-r2"` in the server config.
+//! Select it with `[immutable_store] mode = "pg_r2"` in the server config.
 
 use anyhow::Result;
 use lore_server::plugins::PluginRegistry;

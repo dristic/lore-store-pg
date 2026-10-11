@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Configuration for the `pg-r2` immutable store plugin.
+//! Configuration for the `pg_r2` immutable store plugin.
 //!
 //! Mirrors the shape of upstream's `AwsImmutableStorePluginConfig`
 //! (`lore-server/src/plugins/aws.rs`), with the two DynamoDB table names

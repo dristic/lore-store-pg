@@ -46,9 +46,9 @@ full design writeup and the DynamoDB → SQL mapping.
 
 ```toml
 [immutable_store]
-mode = "pg-r2"
+mode = "pg_r2"
 
-[plugins.pg-r2.immutable_store]
+[plugins.pg_r2.immutable_store]
 s3_bucket           = "my-bucket"
 s3_endpoint_url     = "https://<account>.r2.cloudflarestorage.com"
 s3_region           = "auto"

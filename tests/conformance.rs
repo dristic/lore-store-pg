@@ -95,5 +95,5 @@ async fn pg_r2_store_passes_the_immutable_store_conformance_suite() {
 
     let store = Arc::new(PgR2ImmutableStore::new(s3, s3_bucket, pool, false));
 
-    verify_immutable_store(store, Capabilities::new("pg-r2")).await;
+    verify_immutable_store(store, Capabilities::new("pg_r2")).await;
 }

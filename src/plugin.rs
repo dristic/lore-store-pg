@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `pg-r2` `ImmutableStorePluginFactory` — wires [`PgR2ImmutableStorePluginConfig`]
+//! The `pg_r2` `ImmutableStorePluginFactory` — wires [`PgR2ImmutableStorePluginConfig`]
 //! into a running [`PgR2ImmutableStore`].
 
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use tracing::info;
 use crate::config::PgR2ImmutableStorePluginConfig;
 use crate::store::PgR2ImmutableStore;
 
-pub const PLUGIN_NAME: &str = "pg-r2";
+pub const PLUGIN_NAME: &str = "pg_r2";
 
 pub struct PgR2ImmutableStorePluginFactory;
 
@@ -32,7 +32,7 @@ impl ImmutableStorePluginFactory for PgR2ImmutableStorePluginFactory {
         let _plugin_config: PgR2ImmutableStorePluginConfig = config.clone().try_into().map_err(|e| {
             PluginError::from(PluginConfigError {
                 plugin_name: self.name().to_string(),
-                message: format!("Failed to deserialize pg-r2 immutable store config: {e}"),
+                message: format!("Failed to deserialize pg_r2 immutable store config: {e}"),
             })
         })?;
         Ok(())
@@ -44,14 +44,14 @@ impl ImmutableStorePluginFactory for PgR2ImmutableStorePluginFactory {
             config.clone().try_into().map_err(|e| {
                 PluginError::from(PluginConfigError {
                     plugin_name: plugin_name.to_string(),
-                    message: format!("Failed to deserialize pg-r2 immutable store config: {e}"),
+                    message: format!("Failed to deserialize pg_r2 immutable store config: {e}"),
                 })
             })?;
 
         info!(
             plugin_name,
             s3_bucket = %plugin_config.s3_bucket,
-            "Creating pg-r2 immutable store"
+            "Creating pg_r2 immutable store"
         );
 
         // Plugin construction is a synchronous trait method, run once at
