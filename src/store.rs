@@ -29,6 +29,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use bytes::BytesMut;
+use lore_aws::aws::error::AwsCallError;
+use lore_aws::aws::error::S3ErrorCode;
+use lore_aws::aws::error::transient;
 use lore_aws::aws_error::AwsError;
 use lore_aws::s3::S3;
 use lore_aws::store::object_metadata::from_object_metadata;
@@ -42,6 +45,7 @@ use lore_base::types::Fragment;
 use lore_base::types::FragmentFlags;
 use lore_base::types::Hash;
 use lore_base::types::Partition;
+use lore_storage::FlushOptions;
 use lore_storage::ImmutableStore as ImmutableStoreTrait;
 use lore_storage::StoreError;
 use lore_storage::StoreGetData;
@@ -50,6 +54,7 @@ use lore_storage::StoreMatchResult;
 use lore_storage::StoreObliterateStats;
 use lore_storage::immutable_store::CopyBehavior;
 use lore_storage::immutable_store::sanitise_fragment_behavior_flags;
+use lore_storage::local::store_lock::StoreGuard;
 use sqlx::PgPool;
 use sqlx::Row;
 use tokio::time::Duration;
@@ -98,6 +103,29 @@ fn stored_durable(mut fragment: Fragment) -> Fragment {
 
 fn pg_err(e: sqlx::Error) -> StoreError {
     StoreError::internal_with_context(e, "Postgres operation failed")
+}
+
+type S3Error = AwsError<AwsCallError<S3ErrorCode>>;
+
+/// `SlowDown` where a retry after a wait can clear the failure (S3 shed the
+/// call, or it never got an answer), internal otherwise. Same split as
+/// upstream's `store_failure`.
+fn s3_err(e: S3Error, context: &'static str) -> StoreError {
+    if matches!(&e, AwsError::Aws(call) if transient(call).is_some()) {
+        return StoreError::from(SlowDown);
+    }
+    warn!(error = %e, context, "S3 call failed");
+    StoreError::internal_with_context(e, context)
+}
+
+/// Whether S3 answered that the object doesn't exist. A `HEAD` reply has no
+/// body to name a code, so it reports `NotFound` rather than `NoSuchKey`.
+fn is_missing_object(e: &S3Error) -> bool {
+    matches!(
+        e,
+        AwsError::Aws(AwsCallError::Service(service))
+            if service.code.is_no_such_key() || service.code.is_not_found()
+    )
 }
 
 pub struct PgR2ImmutableStore {
@@ -292,14 +320,7 @@ impl PgR2ImmutableStore {
                 Some(to_object_metadata(&fragment)),
             )
             .await
-            .map_err(|e| {
-                warn!(?e, %hash, "Failed to write payload");
-                if matches!(&e, AwsError::AwsSdkError(_)) {
-                    StoreError::from(SlowDown)
-                } else {
-                    StoreError::internal_with_context(e, "S3 put_object failed")
-                }
-            })?;
+            .map_err(|e| s3_err(e, "S3 put_object failed"))?;
 
         match self.publish_state(hash).await? {
             FragmentState::Stored => Ok(()),
@@ -318,23 +339,17 @@ impl PgR2ImmutableStore {
         self.s3
             .delete_object(&self.bucket, &Self::s3_key(hash), None)
             .await
-            .map_err(|e| StoreError::internal_with_context(e, "S3 delete_object failed"))?;
+            .map_err(|e| s3_err(e, "S3 delete_object failed"))?;
         Ok(())
     }
 
     async fn load(&self, hash: Hash) -> Result<(Fragment, Bytes), StoreError> {
-        use aws_sdk_s3::operation::get_object::GetObjectError;
-
         let key = Self::s3_key(hash);
         let mut output = self.s3.get_object(&self.bucket, &key, None).await.map_err(|e| {
-            match e {
-                AwsError::AwsSdkError(sdk_error) => match sdk_error.into_service_error() {
-                    GetObjectError::NoSuchKey(_) => {
-                        StoreError::from(AddressNotFound::from(Address::zero_context_hash(hash)))
-                    }
-                    other => StoreError::internal_with_context(other, "S3 get_object failed"),
-                },
-                other => StoreError::internal_with_context(other, "S3 get_object failed"),
+            if is_missing_object(&e) {
+                StoreError::from(AddressNotFound::from(Address::zero_context_hash(hash)))
+            } else {
+                s3_err(e, "S3 get_object failed")
             }
         })?;
 
@@ -362,20 +377,16 @@ impl PgR2ImmutableStore {
     }
 
     async fn head_fragment(&self, hash: Hash) -> Result<Fragment, StoreError> {
-        use aws_sdk_s3::operation::head_object::HeadObjectError;
-
         let output = self
             .s3
             .head_object(&self.bucket, &Self::s3_key(hash))
             .await
-            .map_err(|e| match e {
-                AwsError::AwsSdkError(sdk_error) => match sdk_error.into_service_error() {
-                    HeadObjectError::NotFound(_) => {
-                        StoreError::from(AddressNotFound::from(Address::zero_context_hash(hash)))
-                    }
-                    other => StoreError::internal_with_context(other, "S3 head_object failed"),
-                },
-                other => StoreError::internal_with_context(other, "S3 head_object failed"),
+            .map_err(|e| {
+                if is_missing_object(&e) {
+                    StoreError::from(AddressNotFound::from(Address::zero_context_hash(hash)))
+                } else {
+                    s3_err(e, "S3 head_object failed")
+                }
             })?;
 
         let fragment = from_object_metadata(output.metadata())
@@ -386,6 +397,11 @@ impl PgR2ImmutableStore {
 
 #[async_trait]
 impl ImmutableStoreTrait for PgR2ImmutableStore {
+    /// Nothing on disk to claim.
+    async fn hold_for_command(self: Arc<Self>) -> Result<Option<StoreGuard>, StoreError> {
+        Ok(None)
+    }
+
     /// Durable storage for every tenant at once — a payload is only ever
     /// served to the partition that holds an association for it. Same
     /// reasoning as upstream's `AwsImmutableStore`: the bucket and the
@@ -520,6 +536,7 @@ impl ImmutableStoreTrait for PgR2ImmutableStore {
             match_made: StoreMatch::MatchFull,
             partition,
             payload: Some(payload),
+            content: None,
         })
     }
 
@@ -582,8 +599,10 @@ impl ImmutableStoreTrait for PgR2ImmutableStore {
         };
 
         if state.is_obliteration() {
-            info!(%address, "Already being, or already, obliterated");
-            return Ok(());
+            // The payload is someone else's to reclaim, but this partition must
+            // still stop naming the content.
+            info!(%address, "Already being, or already, obliterated; deleting the association only");
+            return self.delete_association(partition, address).await;
         }
 
         // The reference goes first: once this returns, this partition no
@@ -681,7 +700,7 @@ impl ImmutableStoreTrait for PgR2ImmutableStore {
         Ok(())
     }
 
-    async fn flush(self: Arc<Self>, _sync_data: bool) -> Result<(), StoreError> {
+    async fn flush(self: Arc<Self>, _options: FlushOptions) -> Result<(), StoreError> {
         Ok(())
     }
 

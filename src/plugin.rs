@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lore_aws::clients::AwsClientBuilder;
+use lore_aws::clients::StoreKind;
 use lore_aws::clients::TimeoutConfig;
 use lore_base::error::PluginConfigError;
 use lore_base::error::PluginInitError;
@@ -60,30 +61,28 @@ impl ImmutableStorePluginFactory for PgR2ImmutableStorePluginFactory {
         #[allow(clippy::disallowed_methods)]
         let (s3_client, pool) = tokio::task::block_in_place(|| {
             runtime().block_on(Box::pin(async {
-                let s3_client = Box::pin(
-                    AwsClientBuilder::builder()
-                        .with_http_settings(&plugin_config.http)
-                        .maybe_endpoint(plugin_config.s3_endpoint_url.clone())
-                        .maybe_region(plugin_config.s3_region.clone())
-                        .with_timeout_config(
-                            TimeoutConfig::builder()
-                                .operation_timeout(Duration::from_millis(plugin_config.timeout_millis))
-                                .build(),
-                        )
-                        .build_config(),
-                )
-                .await
-                .with_slow_operation_threshold(plugin_config.s3_slow_operation_threshold_millis)
-                .s3_with_path_style(plugin_config.s3_force_path_style)
-                .ensure_bucket(&plugin_config.s3_bucket)
-                .build()
-                .await
-                .map_err(|e| {
-                    PluginError::from(PluginInitError {
-                        plugin_name: plugin_name.to_string(),
-                        message: format!("Failed to create S3 client: {e}"),
-                    })
-                })?;
+                let s3_client = AwsClientBuilder::builder()
+                    .with_http_settings(&plugin_config.http)
+                    .for_store(StoreKind::Immutable)
+                    .maybe_endpoint(plugin_config.s3_endpoint_url.clone())
+                    .maybe_region(plugin_config.s3_region.clone())
+                    .with_timeout_config(
+                        TimeoutConfig::builder()
+                            .operation_timeout(Duration::from_millis(plugin_config.timeout_millis))
+                            .build(),
+                    )
+                    .build_config()
+                    .with_slow_operation_threshold(plugin_config.s3_slow_operation_threshold_millis)
+                    .s3_with_path_style(plugin_config.s3_force_path_style)
+                    .ensure_bucket(&plugin_config.s3_bucket)
+                    .build()
+                    .await
+                    .map_err(|e| {
+                        PluginError::from(PluginInitError {
+                            plugin_name: plugin_name.to_string(),
+                            message: format!("Failed to create S3 client: {e}"),
+                        })
+                    })?;
 
                 let pool = PgPoolOptions::new()
                     .max_connections(plugin_config.database_max_connections)

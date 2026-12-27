@@ -15,8 +15,7 @@ test-infra-up:
     podman run -d --name lore-store-pg-test-s3 \
         -p 9000:4566 \
         docker.io/localstack/localstack:3.0
-    sleep 5
-    curl -s -X PUT http://localhost:9000/lore-store-pg-test -o /dev/null
+    curl -s --retry 30 --retry-delay 1 --retry-all-errors -X PUT http://127.0.0.1:9000/lore-store-pg-test -o /dev/null
 
 test-infra-down:
     -podman rm -f lore-store-pg-test-postgres

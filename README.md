@@ -19,9 +19,9 @@ which most self-hosters already have.
 Early scaffold. Core `ImmutableStore` methods (`query`, `get_metadata`, `get`,
 `put`, `obliterate`, `copy`) are implemented, modeled directly on upstream's
 `AwsImmutableStore` (same ordering invariants, same conditional-write
-semantics translated to SQL). Not yet run against
-[`lore_storage::conformance::verify_immutable_store`](https://github.com/EpicGames/lore/blob/main/lore-storage/src/conformance.rs) —
-that's the next step before trusting this with real data.
+semantics translated to SQL). Passes upstream's
+[`lore_storage::conformance::verify_immutable_store`](https://github.com/EpicGames/lore/blob/main/lore-storage/src/conformance.rs)
+conformance suite (`just test-infra-up`, then `just test`).
 
 ## How it fits together
 

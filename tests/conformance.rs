@@ -28,9 +28,9 @@ fn env_or(key: &str, default: &str) -> String {
 async fn pg_r2_store_passes_the_immutable_store_conformance_suite() {
     let database_url = env_or(
         "TEST_DATABASE_URL",
-        "postgres://postgres:postgres@localhost:55433/lore_store_pg_test",
+        "postgres://postgres:postgres@127.0.0.1:55433/lore_store_pg_test",
     );
-    let s3_endpoint_url = env_or("TEST_S3_ENDPOINT_URL", "http://localhost:9000");
+    let s3_endpoint_url = env_or("TEST_S3_ENDPOINT_URL", "http://127.0.0.1:9000");
     let s3_bucket = env_or("TEST_S3_BUCKET", "lore-store-pg-test");
 
     // The AWS SDK's default credential chain reads these from the
@@ -71,6 +71,8 @@ async fn pg_r2_store_passes_the_immutable_store_conformance_suite() {
     let http_settings = HttpClientSettings {
         pool_idle_timeout_seconds: DEFAULT_POOL_IDLE_TIMEOUT_SECONDS,
         nodelay: false,
+        max_connections: None,
+        connection_acquire_timeout_millis: None,
     };
 
     let s3 = AwsClientBuilder::builder()
@@ -86,7 +88,6 @@ async fn pg_r2_store_passes_the_immutable_store_conformance_suite() {
                 .build(),
         )
         .build_config()
-        .await
         .s3_with_path_style(true)
         .ensure_bucket(&s3_bucket)
         .build()

@@ -22,18 +22,6 @@ tokio      = { version = "1", features = ["rt-multi-thread", "macros", "sync", "
 async-trait = "0.1"
 sqlx       = { version = "0.8", features = ["runtime-tokio", "postgres", "macros", "migrate"] }
 futures    = "0.3"
-# Pinned to match lore-aws's own pin (lore/lore-aws/Cargo.toml) so the
-# GetObjectError/HeadObjectError types we match on are the same types its
-# S3 wrapper returns, not a second, incompatible copy of the crate.
-aws-sdk-s3 = { version = "=1.121.0", default-features = false }
-
-# Not used directly — pinned only so Cargo's resolver doesn't pick a newer
-# `quinn` than lore-transport (pulled in transitively via lore-server) was
-# actually written against. Outside lore's own workspace/Cargo.lock, nothing
-# else forces this version, and a newer quinn breaks lore-transport's build
-# (TransportConfig::max_rtt / TransportErrorCode::is_crypto removed upstream).
-# Check lore/Cargo.lock's own `quinn` entry if this ever needs bumping.
-quinn = "=0.11.9"
 serde      = { version = "1", features = ["derive"] }
 toml       = "0.9"
 bytes      = "1"
@@ -48,12 +36,13 @@ tokio = { version = "1", features = ["full"] }
 name = "loreserver-pg"
 path = "src/bin/loreserver-pg/main.rs"
 
-# lore-transport (pulled in transitively via lore-server) needs two methods
-# that quinn-proto 0.11.15 on crates.io doesn't have; lore's own workspace
-# carries a vendored fork adding them (see lore/vendor/quinn-proto/Cargo.toml)
-# and applies this same patch. Outside that workspace nothing applies it for
-# us, so lore-transport fails to compile without repeating it here.
+# lore-transport (pulled in transitively via lore-server) needs methods that
+# quinn and quinn-proto on crates.io don't have; lore's own workspace carries
+# vendored forks adding them (see lore/vendor/*/Cargo.toml) and applies these
+# same patches. Outside that workspace nothing applies them for us, so keep
+# this section matching the one in lore/Cargo.toml.
 [patch.crates-io]
+quinn = { path = "../lore/vendor/quinn" }
 quinn-proto = { path = "../lore/vendor/quinn-proto" }
 # Fixes a silent `**` under-exclusion bug upstream glob-match has; lore
 # patches it workspace-wide for the same reason.
